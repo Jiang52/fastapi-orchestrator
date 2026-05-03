@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>Hermes Orchestrator 管理后台</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f6f7f9; color: #222; }
+    header { background: #111827; color: white; padding: 18px 26px; }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 6px 0 0; color: #cbd5e1; font-size: 14px; }
+    main { padding: 22px; display: grid; gap: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card { background: white; border-radius: 14px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.06); border: 1px solid #e5e7eb; }
+    .card h2 { margin: 0 0 12px; font-size: 17px; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px; font-size: 14px; margin: 5px 0; }
+    .key { color: #6b7280; }
+    .ok { color: #059669; font-weight: 700; }
+    .bad { color: #dc2626; font-weight: 700; }
+    button { border: 0; border-radius: 10px; padding: 9px 13px; background: #2563eb; color: white; cursor: pointer; font-weight: 600; margin-right: 6px; }
+    button.secondary { background: #4b5563; }
+    textarea, input { width: 100%; border-radius: 10px; border: 1px solid #d1d5db; padding: 10px; font-size: 14px; box-sizing: border-box; }
+    textarea { min-height: 90px; }
+    pre { background: #0f172a; color: #e5e7eb; padding: 14px; border-radius: 12px; overflow: auto; max-height: 480px; font-size: 13px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    th { text-align: left; color: #4b5563; background: #f9fafb; }
+    .small { font-size: 12px; color: #6b7280; }
+    .pill { display: inline-block; border-radius: 999px; padding: 2px 8px; background: #e5e7eb; font-size: 12px; margin: 2px; }
+    .row-actions button { padding: 5px 8px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Hermes Orchestrator 管理后台 v1.1</h1>
+    <p>SQLite 数据库 / 插件系统 / 任务记录 / 事件日志 / 手动重跑</p>
+  </header>
+
+  <main>
+    <section class="grid">
+      <div class="card">
+        <h2>系统状态</h2>
+        <div id="statusBox">加载中...</div>
+        <button onclick="loadAll()">刷新</button>
+      </div>
+
+      <div class="card">
+        <h2>已注册工具</h2>
+        <div id="toolsBox">加载中...</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>手动测试</h2>
+      <textarea id="messageInput">打开百度然后总结</textarea>
+      <br /><br />
+      <button onclick="runChat()">执行</button>
+      <button class="secondary" onclick="loadTasks()">刷新任务</button>
+      <pre id="chatResult">等待执行...</pre>
+    </section>
+
+    <section class="card">
+      <h2>最近任务</h2>
+      <div class="small">数据来自 SQLite：orchestrator.db</div>
+      <br />
+      <div id="tasksBox">加载中...</div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>任务详情</h2>
+        <pre id="taskDetailBox">点击任务详情查看。</pre>
+      </div>
+
+      <div class="card">
+        <h2>系统事件</h2>
+        <pre id="eventsBox">加载中...</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>最近日志</h2>
+      <pre id="logsBox">加载中...</pre>
+    </section>
+  </main>
+
+<script>
+async function getJSON(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error(await r.text());
+  return await r.json();
+}
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function shortText(s, n=140) {
+  s = String(s ?? "");
+  return s.length > n ? s.slice(0, n) + "..." : s;
+}
+
+async function loadStatus() {
+  const data = await getJSON("/api/status");
+  document.getElementById("statusBox").innerHTML = `
+    <div class="kv"><div class="key">状态</div><div class="${data.status === "ok" ? "ok" : "bad"}">${escapeHtml(data.status)}</div></div>
+    <div class="kv"><div class="key">Planner</div><div>${escapeHtml(data.planner_model)}</div></div>
+    <div class="kv"><div class="key">API Key</div><div>${data.planner_key_loaded ? "已加载" : "未加载"}</div></div>
+    <div class="kv"><div class="key">Hermes</div><div>${escapeHtml(data.hermes)}</div></div>
+    <div class="kv"><div class="key">数据库</div><div>${escapeHtml(data.database)}</div></div>
+    <div class="kv"><div class="key">工具数</div><div>${data.registered_tools_count}</div></div>
+    <div class="kv"><div class="key">任务数</div><div>${data.tasks_count}</div></div>
+    <div class="kv"><div class="key">飞书配置</div><div>${data.feishu_configured ? "已配置" : "未配置"}</div></div>
+    <div class="kv"><div class="key">时间</div><div>${escapeHtml(data.now)}</div></div>
+  `;
+}
+
+async function loadTools() {
+  const data = await getJSON("/api/tools");
+  document.getElementById("toolsBox").innerHTML = data.tools.map(t => `
+    <div style="margin-bottom:8px">
+      <span class="pill">${escapeHtml(t.name)}</span>
+      <div class="small">${escapeHtml(t.description)}</div>
+    </div>
+  `).join("");
+}
+
+async function loadTasks() {
+  const data = await getJSON("/api/tasks?limit=50");
+  if (!data.tasks.length) {
+    document.getElementById("tasksBox").innerHTML = "暂无任务记录";
+    return;
+  }
+
+  document.getElementById("tasksBox").innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>时间</th>
+          <th>来源</th>
+          <th>输入</th>
+          <th>状态</th>
+          <th>耗时</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${data.tasks.map(t => `
+          <tr>
+            <td>${escapeHtml(t.time)}</td>
+            <td><span class="pill">${escapeHtml(t.source)}</span></td>
+            <td>${escapeHtml(shortText(t.message, 160))}</td>
+            <td class="${Number(t.success) ? "ok" : "bad"}">${Number(t.success) ? "成功" : "失败"}</td>
+            <td>${escapeHtml(t.duration_seconds)}s</td>
+            <td class="row-actions">
+              <button onclick="loadTaskDetail('${escapeHtml(t.task_id)}')">详情</button>
+              <button class="secondary" onclick='replay(${JSON.stringify(t.message)})'>重跑</button>
+            </td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+async function loadTaskDetail(taskId) {
+  const data = await getJSON(`/api/tasks/${taskId}`);
+  document.getElementById("taskDetailBox").textContent = JSON.stringify(data, null, 2);
+}
+
+async function loadEvents() {
+  const data = await getJSON("/api/events?limit=80");
+  document.getElementById("eventsBox").textContent = JSON.stringify(data.events, null, 2);
+}
+
+async function loadLogs() {
+  const data = await getJSON("/api/logs?lines=120");
+  document.getElementById("logsBox").textContent = data.logs.join("");
+}
+
+async function runChat() {
+  const message = document.getElementById("messageInput").value.trim();
+  document.getElementById("chatResult").textContent = "执行中...";
+  try {
+    const data = await getJSON("/chat", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message, timeout: 240, source: "admin"})
+    });
+    document.getElementById("chatResult").textContent = JSON.stringify(data, null, 2);
+    await loadTasks();
+    await loadEvents();
+    await loadLogs();
+  } catch (e) {
+    document.getElementById("chatResult").textContent = String(e);
+  }
+}
+
+async function replay(message) {
+  document.getElementById("chatResult").textContent = "重跑中...";
+  try {
+    const data = await getJSON("/api/replay", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message, timeout: 240})
+    });
+    document.getElementById("chatResult").textContent = JSON.stringify(data, null, 2);
+    await loadTasks();
+    await loadEvents();
+    await loadLogs();
+  } catch (e) {
+    document.getElementById("chatResult").textContent = String(e);
+  }
+}
+
+async function loadAll() {
+  await Promise.all([
+    loadStatus(),
+    loadTools(),
+    loadTasks(),
+    loadEvents(),
+    loadLogs()
+  ]);
+}
+
+loadAll();
+setInterval(loadAll, 10000);
+</script>
+</body>
+</html>

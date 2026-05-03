@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+
+# Virtual env
+venv/
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+orchestrator.log
+feishu_worker.log
+
+# SQLite DB
+*.db
+*.db-shm
+*.db-wal
+orchestrator.db
+
+# Backups
+*.backup*
+main.py.backup.*
+db.py.backup.*
+tools.backup.*
+admin.backup.*
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Runtime task records
+tasks.jsonl
